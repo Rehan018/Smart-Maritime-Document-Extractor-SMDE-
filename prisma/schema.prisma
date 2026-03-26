@@ -1,0 +1,183 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum DocumentProcessingStatus {
+  PENDING
+  PROCESSING
+  COMPLETE
+  FAILED
+}
+
+enum JobStatus {
+  QUEUED
+  PROCESSING
+  COMPLETE
+  FAILED
+}
+
+enum ExtractionStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+enum ValidationStatus {
+  SUCCESS
+  FAILED
+}
+
+enum ConfidenceLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum OfficerCategory {
+  DECK
+  ENGINE
+  BOTH
+  OTHER
+  UNKNOWN
+}
+
+enum SeverityLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum ValidationDecision {
+  APPROVED
+  CONDITIONAL
+  REJECTED
+}
+
+model Session {
+  id          String       @id @default(cuid())
+  documents   Document[]
+  jobs        Job[]
+  extractions Extraction[]
+  validations Validation[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@map("sessions")
+}
+
+model Document {
+  id               String                   @id @default(cuid())
+  sessionId        String
+  originalFileName String
+  mimeType         String
+  fileSizeBytes    Int
+  sha256Hash       String
+  storageKey       String?
+  processingStatus DocumentProcessingStatus @default(PENDING)
+  session          Session                  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  jobs             Job[]
+  extractions      Extraction[]
+  createdAt        DateTime                 @default(now())
+  updatedAt        DateTime                 @updatedAt
+
+  @@unique([sessionId, sha256Hash])
+  @@index([sessionId, createdAt])
+  @@index([sessionId, processingStatus])
+  @@map("documents")
+}
+
+model Job {
+  id           String    @id @default(cuid())
+  sessionId    String
+  documentId   String
+  status       JobStatus @default(QUEUED)
+  retryable    Boolean   @default(false)
+  attempts     Int       @default(0)
+  maxAttempts  Int       @default(2)
+  payloadJson  Json?
+  errorCode    String?
+  errorMessage String?
+  session      Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  document     Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  extraction   Extraction?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  startedAt    DateTime?
+  lastHeartbeatAt DateTime?
+  completedAt  DateTime?
+
+  @@index([status, createdAt])
+  @@index([sessionId, createdAt])
+  @@index([documentId, createdAt])
+  @@map("jobs")
+}
+
+model Extraction {
+  id               String           @id @default(cuid())
+  sessionId        String
+  documentId       String
+  jobId            String?          @unique
+  attemptNumber    Int              @default(1)
+  status           ExtractionStatus
+  confidence       ConfidenceLevel?
+  documentType     String?
+  officerCategory  OfficerCategory?
+  highestSeverity  SeverityLevel?
+  holderName       String?
+  nationality      String?
+  documentNumber   String?
+  issueDate        DateTime?
+  expiryDate       DateTime?
+  summary          String?
+  extractedDataJson Json?
+  rawLlmResponse   String?
+  provider         String?
+  model            String?
+  promptVersion    String?
+  repaired         Boolean          @default(false)
+  retried          Boolean          @default(false)
+  errorCode        String?
+  errorMessage     String?
+  session          Session          @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  document         Document         @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  job              Job?             @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@unique([documentId, attemptNumber])
+  @@index([sessionId, createdAt])
+  @@index([documentId, createdAt])
+  @@index([expiryDate])
+  @@index([documentType])
+  @@index([highestSeverity])
+  @@map("extractions")
+}
+
+model Validation {
+  id              String             @id @default(cuid())
+  sessionId       String
+  status          ValidationStatus
+  overallDecision ValidationDecision?
+  overallSeverity SeverityLevel?
+  summary         String?
+  resultJson      Json?
+  rawLlmResponse  String?
+  provider        String?
+  model           String?
+  errorCode       String?
+  errorMessage    String?
+  session         Session            @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@index([sessionId, createdAt])
+  @@index([overallDecision])
+  @@index([overallSeverity])
+  @@map("validations")
+}

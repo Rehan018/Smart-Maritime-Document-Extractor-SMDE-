@@ -1,0 +1,4 @@
+ALTER TABLE "jobs"
+ADD COLUMN "maxAttempts" INTEGER NOT NULL DEFAULT 2,
+ADD COLUMN "payloadJson" JSONB,
+ADD COLUMN "lastHeartbeatAt" TIMESTAMP(3);
